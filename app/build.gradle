@@ -6,9 +6,12 @@ android {
         applicationId 'com.tfc.kgt.uye'
         minSdk 24
         targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        versionCode 3
+        versionName '1.2'
+        // İlk açılışta doğrudan bağlanılacak kütüphane adresi (boş bırakılırsa uygulama adres/QR sorar)
+        buildConfigField 'String', 'VARSAYILAN_ADRES', '"https://uye.tfcbilisim.com"'
     }
+    buildFeatures { buildConfig true }
     signingConfigs {
         // Uygulama güncellemelerinin kurulabilmesi için hep AYNI anahtarla imzalanmalı. Bu depo gizli tutulmalı.
         release { storeFile file('kgt-uye.jks'); storePassword 'HC6WrlB2oWvwS8qQvuTvQjMy'; keyAlias 'kgt'; keyPassword 'HC6WrlB2oWvwS8qQvuTvQjMy' }

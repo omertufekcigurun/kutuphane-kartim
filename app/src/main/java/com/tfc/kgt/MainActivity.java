@@ -67,7 +67,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ayar = getSharedPreferences("kgt", MODE_PRIVATE);
-        adres = ayar.getString("adres", "");
+        adres = ayar.getString("adres", BuildConfig.VARSAYILAN_ADRES);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (web != null && web.canGoBack()) web.goBack(); else finish();
@@ -204,7 +204,7 @@ public class MainActivity extends AppCompatActivity {
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
             s.setMediaPlaybackRequiresUserGesture(false);
-            s.setUserAgentString(s.getUserAgentString() + " KGTApp/1.1");
+            s.setUserAgentString(s.getUserAgentString() + " KGTApp/1.2");
             web.addJavascriptInterface(new Kopru(), "KGTApp");
             web.setWebChromeClient(new WebChromeClient());
             web.setWebViewClient(new Istemci());
@@ -304,7 +304,7 @@ public class MainActivity extends AppCompatActivity {
     /** Üye sayfasının (window.KGTApp) çağırabildiği uygulama işlevleri */
     private class Kopru {
         @JavascriptInterface public void parlaklik(boolean yuksek) { runOnUiThread(() -> MainActivity.this.parlaklik(yuksek)); }
-        @JavascriptInterface public String surum() { return "1.1"; }
+        @JavascriptInterface public String surum() { return "1.2"; }
         /** Üye kartı/veli/başvuru bilgisinin uygulama içi yedeği: adres değişince (ör. yerel ağdan internet adresine) kart kaybolmasın */
         @JavascriptInterface public void sakla(String json) { if (json != null && json.length() < 20000) ayar.edit().putString("yedek", json).apply(); }
         @JavascriptInterface public String yedek() { return ayar.getString("yedek", ""); }
