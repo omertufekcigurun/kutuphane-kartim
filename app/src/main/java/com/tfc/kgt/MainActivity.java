@@ -135,12 +135,12 @@ public class MainActivity extends AppCompatActivity {
 
         TextView ya = yazi("ya da", 14, "#64748B", false); ya.setPadding(0, dp(18), 0, dp(6)); k.addView(ya);
         adresKutu = new EditText(this);
-        adresKutu.setHint("Kütüphane adresi (ör. 192.168.1.10:8080)"); adresKutu.setHintTextColor(Color.parseColor("#64748B"));
+        adresKutu.setHint("Kütüphane adresi (ör. uye.kutuphane.com)"); adresKutu.setHintTextColor(Color.parseColor("#64748B"));
         adresKutu.setTextColor(Color.WHITE); adresKutu.setSingleLine(true); adresKutu.setTextSize(16);
         adresKutu.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         GradientDrawable kz = new GradientDrawable(); kz.setCornerRadius(dp(12)); kz.setColor(Color.parseColor("#0F172A")); kz.setStroke(dp(1), Color.parseColor("#334155"));
         adresKutu.setBackground(kz); adresKutu.setPadding(dp(14), dp(14), dp(14), dp(14));
-        if (!adres.isEmpty()) adresKutu.setText(adres.replaceFirst("^http://", ""));
+        if (!adres.isEmpty()) adresKutu.setText(adres.replaceFirst("^https?://", ""));
         k.addView(adresKutu, new LinearLayout.LayoutParams(-1, -2));
         Button bagla = dugme("Bağlan", false);
         bagla.setOnClickListener(v -> adresDene(adresKutu.getText().toString(), null));
@@ -165,7 +165,7 @@ public class MainActivity extends AppCompatActivity {
     private void adresDene(String girilen, String hedef) {
         String a = girilen.trim().replaceAll("/+$", "");
         if (a.isEmpty()) { if (hataYazi != null) hataYazi.setText("Kütüphane adresini yazın."); return; }
-        if (!a.contains("://")) a = "http://" + a;
+        if (!a.contains("://")) a = (a.matches("^[0-9.]+(:[0-9]+)?$") || a.startsWith("localhost") ? "http://" : "https://") + a;
         Uri u = Uri.parse(a);
         if (u.getHost() == null) { if (hataYazi != null) hataYazi.setText("Adres anlaşılamadı."); return; }
         final String koken = u.getScheme() + "://" + u.getHost() + (u.getPort() > 0 ? ":" + u.getPort() : "");
@@ -186,7 +186,7 @@ public class MainActivity extends AppCompatActivity {
                 if (!basarili) {
                     // Daha önce kayıtlı aynı adres ise (bağlantı yok) kayıtlı kopyayla aç
                     if (koken.equals(adres)) { webGoster(hedef != null ? hedef : adres + "/uye"); return; }
-                    if (hataYazi != null) hataYazi.setText("Kütüphane sunucusuna bağlanılamadı. Kütüphanenin Wi-Fi'ına bağlı olduğunuzdan ve adresin doğru olduğundan emin olun.");
+                    if (hataYazi != null) hataYazi.setText("Kütüphane sunucusuna bağlanılamadı. İnternet bağlantınızı ve adresin doğru olduğunu kontrol edin.");
                     return;
                 }
                 adres = koken; ayar.edit().putString("adres", adres).apply();
@@ -204,7 +204,7 @@ public class MainActivity extends AppCompatActivity {
             WebSettings s = web.getSettings();
             s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
             s.setMediaPlaybackRequiresUserGesture(false);
-            s.setUserAgentString(s.getUserAgentString() + " KGTApp/1.0");
+            s.setUserAgentString(s.getUserAgentString() + " KGTApp/1.1");
             web.addJavascriptInterface(new Kopru(), "KGTApp");
             web.setWebChromeClient(new WebChromeClient());
             web.setWebViewClient(new Istemci());
@@ -232,7 +232,7 @@ public class MainActivity extends AppCompatActivity {
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             String yol = u.getPath() == null ? "" : u.getPath();
-            if (!"GET".equals(r.getMethod()) || !ayniSunucu(u) || !(yol.startsWith("/uye") || yol.equals("/api/logo"))) return null;
+            if (!"GET".equals(r.getMethod()) || !ayniSunucu(u) || !(yol.startsWith("/uye") || yol.equals("/api/logo") || yol.equals("/qrcode.js"))) return null;
             String anahtar = yol.equals("/uye") || yol.equals("/uye/") ? "/uye/index.html" : yol + (yol.equals("/api/logo") && u.getQuery() != null ? "?" + u.getQuery() : "");
             File dosya = new File(new File(getFilesDir(), "onbellek"), ozet(anahtar));
             File tur = new File(dosya.getPath() + ".tur");
@@ -304,13 +304,33 @@ public class MainActivity extends AppCompatActivity {
     /** Üye sayfasının (window.KGTApp) çağırabildiği uygulama işlevleri */
     private class Kopru {
         @JavascriptInterface public void parlaklik(boolean yuksek) { runOnUiThread(() -> MainActivity.this.parlaklik(yuksek)); }
-        @JavascriptInterface public String surum() { return "1.0"; }
+        @JavascriptInterface public String surum() { return "1.1"; }
+        /** Üye kartı/veli/başvuru bilgisinin uygulama içi yedeği: adres değişince (ör. yerel ağdan internet adresine) kart kaybolmasın */
+        @JavascriptInterface public void sakla(String json) { if (json != null && json.length() < 20000) ayar.edit().putString("yedek", json).apply(); }
+        @JavascriptInterface public String yedek() { return ayar.getString("yedek", ""); }
+        /** Sunucu internet adresini bildirirse (https) uygulama bundan sonra o adresi kullanır: Wi-Fi'da da mobil veride de çalışır */
+        @JavascriptInterface public void adresGuncelle(String yeni) {
+            if (yeni == null) return;
+            String a = yeni.trim().replaceAll("/+$", "");
+            if (!a.matches("^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$") || a.equals(adres)) return;
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(a + "/api/kurulum").openConnection();
+                    c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                    ok = c.getResponseCode() == 200 && new String(oku(c.getInputStream()), StandardCharsets.UTF_8).contains("\"kurum\"");
+                    c.disconnect();
+                } catch (Exception ignored) { }
+                if (!ok) return;
+                runOnUiThread(() -> { adres = a; ayar.edit().putString("adres", adres).apply(); webGoster(adres + "/uye"); });
+            }).start();
+        }
         @JavascriptInterface public String adres() { return adres; }
         @JavascriptInterface public void yenidenDene() { runOnUiThread(() -> webGoster(adres + "/uye")); }
         @JavascriptInterface public void adresDegistir() {
             runOnUiThread(() -> new AlertDialog.Builder(MainActivity.this)
                 .setTitle("Kütüphane adresini değiştir")
-                .setMessage("Bu telefondaki üye kartı bilgileri silinmez; yeni adrese bağlandıktan sonra gerekirse kartınızı yeniden bağlarsınız.")
+                .setMessage("Bu telefondaki üye kartı bilgileri silinmez; aynı kütüphanenin yeni adresine bağlanınca kartınız kendiliğinden gelir.")
                 .setPositiveButton("Değiştir", (d, w) -> kurulumGoster(null))
                 .setNegativeButton("Vazgeç", null).show());
         }
