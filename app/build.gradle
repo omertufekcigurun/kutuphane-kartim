@@ -17,6 +17,8 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
+    // appcompat ile zxing farklı Kotlin sürümleri getiriyor; tek sürüme sabitle (çift sınıf hatasını önler)
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 }
